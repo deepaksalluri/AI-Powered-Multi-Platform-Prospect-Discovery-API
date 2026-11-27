@@ -54,14 +54,36 @@ async def lifespan(app):
         "",
     ).strip().lower() in {"true", "1"}
 
-    if (
-        environment == "production"
-        or render
-    ) and len(settings().app_key) < 24:
+    public_access = os.getenv(
+        "ALLOW_PUBLIC_ACCESS",
+        "false",
+    ).strip().lower()
+
+    if public_access not in {"true", "false"}:
         raise RuntimeError(
-            "Configure a random APP_API_KEY of at least "
-            "24 characters for production."
+            "ALLOW_PUBLIC_ACCESS must be true or false."
         )
+
+    app_key = settings().app_key
+
+    if environment == "production" or render:
+        if app_key and len(app_key) < 24:
+            raise RuntimeError(
+                "Configure a random APP_API_KEY of at least "
+                "24 characters for production."
+            )
+
+        if not app_key and public_access != "true":
+            raise RuntimeError(
+                "Configure APP_API_KEY or explicitly set "
+                "ALLOW_PUBLIC_ACCESS=true for public access."
+            )
+
+        if not app_key:
+            logger.warning(
+                "Public access is enabled: requests may "
+                "incur provider costs."
+            )
 
     app.state.client = httpx.AsyncClient(
         timeout=httpx.Timeout(
